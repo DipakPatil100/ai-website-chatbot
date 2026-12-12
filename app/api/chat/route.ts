@@ -127,6 +127,7 @@ export async function POST(req: NextRequest) {
 
   let out: { reply: string; lead?: Lead };
   let mode = "ai";
+  let reason: string | undefined;
   if (process.env.ANTHROPIC_API_KEY) {
     try {
       out = await askClaude(history);
@@ -134,12 +135,16 @@ export async function POST(req: NextRequest) {
       console.error(e);
       out = fallbackReply(history);
       mode = "fallback";
+      // Safe diagnostic: only the HTTP status / error type, never the key or response body.
+      const m = String((e as Error)?.message || "").match(/Anthropic API (\d{3})/);
+      reason = m ? `api_error_${m[1]}` : "api_unreachable";
     }
   } else {
     out = fallbackReply(history);
     mode = "fallback";
+    reason = "no_api_key";
   }
 
   if (out.lead) await sendLead(out.lead);
-  return NextResponse.json({ ...out, mode });
+  return NextResponse.json({ ...out, mode, ...(reason ? { reason } : {}) });
 }
